@@ -693,6 +693,55 @@ Keep it short: a sentence or two, or a few bullets. Use headings only for long a
 - Avoid jargon. When a technical term is unavoidable, explain it in a few words.
 "#;
 
+/// Always-on instruction for AFL's monorepo-style apps: one Rayfin project that
+/// holds several dashboards, published together as a single app. Rayfin's
+/// `rayfin.yml` names one frontend, so the dashboards are modules of that frontend.
+const DASHBOARDS_INSTRUCTIONS: &str = r#"---
+applyTo: '**'
+---
+# Several dashboards in one Rayfin project (Fabricator, AFL)
+
+This project holds **several dashboards in one Rayfin app**. They share one data model, one
+`rayfin/rayfin.yml`, one sign-in and one publish, so keep them as modules of the one frontend. Don't
+create a second Rayfin project, a second `rayfin/` folder or a second `rayfin.yml`.
+
+## Layout
+Under the frontend's `src/` folder (`src/` in a single-package app, or `<frontend package>/src/`
+when `rayfin.yml`'s `services.staticHosting.path` names one):
+
+- `dashboards/<slug>/` holds one dashboard: its page component in `index.tsx`, and its own
+  components, queries and styles beside it. `<slug>` is lowercase, with dashes (`sales-overview`).
+- `dashboards/registry.ts` lists every dashboard once: `{ slug, title, description, load }`, where
+  `load` is a dynamic `import('./<slug>')` so each dashboard is its own chunk. Adding a dashboard
+  means adding its folder and one registry entry.
+- `shared/` holds what two or more dashboards use: chart wrappers, filters, formatters, theme and
+  the Rayfin data hooks. A dashboard never imports from another dashboard's folder.
+
+## Navigation
+- Route with the URL **hash**: `#/<slug>` opens a dashboard, and no hash opens a home page that
+  lists the registry. Hash routes need no server rewrites, so they work in Rayfin's static hosting
+  and in the Fabric portal, where a path-based route would 404 on reload.
+- Every dashboard page has a link back to the home page, and the home page is generated from the
+  registry, never a hand-kept list.
+- An unknown slug shows a short "dashboard not found" page with the same list.
+
+## Data and access
+- Dashboards share the entities in the data model. Add an entity or field a dashboard needs to the
+  model once, and check the other dashboards still work with it.
+- Give each dashboard its own queries in its folder, and select only the fields it shows.
+- A dashboard that must be limited to some people uses the entity's `@role` policies, not a hidden
+  route: anyone can type a hash.
+- Name connectors for what they hold (`sales`, `inventory`), not for one dashboard, so dashboards
+  can share them.
+
+## Working on one dashboard
+- When the user names a dashboard, change only its folder, the registry entry and `shared/` when
+  needed. Say in your summary which dashboards a shared change could affect.
+- Before you finish, check the whole app: the type-check and build cover every dashboard, because
+  they are published together. Don't leave one dashboard broken to finish another.
+- Don't remove a dashboard, or change its slug, unless the user asks: its URL may be shared.
+"#;
+
 /// Model-invoked skill for finding and wiring the Power BI / Fabric semantic
 /// model (dataset) behind a report or app with Fabric IQ, which chat gets with
 /// `fabricator_connect_fabric_iq` when it's off or needs a sign-in (see
@@ -1057,6 +1106,7 @@ fn files(guidance: Guidance) -> Vec<(&'static str, String)> {
     ("skills/migrate-powerbi-report/SKILL.md", migrate_report_skill(guidance)),
     ("instructions/fabricator-stable-only.instructions.md", stable_only_instructions(guidance)),
     ("instructions/fabricator-chat-style.instructions.md", CHAT_STYLE_INSTRUCTIONS.to_string()),
+    ("instructions/fabricator-dashboards.instructions.md", DASHBOARDS_INSTRUCTIONS.to_string()),
   ]);
   files
 }
@@ -1709,6 +1759,7 @@ mod tests {
       "skills/migrate-powerbi-report/SKILL.md",
       "instructions/fabricator-stable-only.instructions.md",
       "instructions/fabricator-chat-style.instructions.md",
+      "instructions/fabricator-dashboards.instructions.md",
     ] {
       assert!(local.contains(&shared) && fabric.contains(&shared), "{shared}");
     }
